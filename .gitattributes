@@ -1,0 +1,7 @@
+# 改行コードの自動変換で壊れないようにする
+*.bat text eol=crlf
+*.sh  text eol=lf
+*.java text eol=lf
+*.jar binary
+# サンプル媒体は改行(CRLF)も含めてデータそのもの
+samples/* -text

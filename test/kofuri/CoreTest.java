@@ -157,6 +157,39 @@ public final class CoreTest {
         byte[] eof = java.util.Arrays.copyOf(ok, ok.length + 1);
         eof[ok.length] = 0x1A;
         check("EOF(0x1A)付きを読める", !throwsFormat(eof));
+        // 固定長で末尾にだけ改行が付くファイル
+        byte[] tail = java.util.Arrays.copyOf(ok, ok.length + 2);
+        tail[ok.length] = 0x0D;
+        tail[ok.length + 1] = 0x0A;
+        check("固定長+末尾改行を読める", !throwsFormat(tail) && !MediaFile.parse("t", tail).lineDelimited);
+        // 解釈できないバイト: 値が違えば差異、同じなら同値（警告）。反映しても元のバイトが残る
+        MediaFile okm = MediaFile.parse("m", ok);
+        int np = okm.blocks.get(0).data.get(0).offset + Layout.D_YOKINSHA_NAME.offset;
+        byte[] u1 = ok.clone();
+        byte[] u2 = ok.clone();
+        u1[np] = (byte) 0x88;
+        u2[np] = (byte) 0x89;
+        check("異なる不正バイトは差異",
+                !MediaComparator.compare(MediaFile.parse("a", u1), MediaFile.parse("b", u2), opt).isEquivalent());
+        CompareResult ur = MediaComparator.compare(MediaFile.parse("a", u1), MediaFile.parse("b", u1.clone()), opt);
+        check("同じ不正バイトは同値(警告)", ur.isEquivalent() && ur.warnings() > 0);
+        ResultReflector.Result urr = ResultReflector.reflect(MediaFile.parse("a", u1), MediaFile.parse("b", u1.clone()),
+                opt, TrailerMode.NONE, NOLOG);
+        check("不正バイトは出力にそのまま残る", urr.success() && urr.output[np] == (byte) 0x88);
+        // 数字項目の空白は委託者・項目ごとに1件の警告にまとめる
+        byte[] sp = ok.clone();
+        for (Rec d : okm.blocks.get(0).data) sp[d.offset + Layout.D_SHINKI_CODE.offset] = ' ';
+        check("数字項目の警告は集約", MediaFile.parse("s", sp).validate("新").size() == 1);
+        // 同じ委託者コードのブロックが2つあり、新旧で順序が逆でも同値と判定できる
+        byte[] dup = ok.clone();
+        System.arraycopy(dup, okm.blocks.get(0).header.offset + 4, dup, okm.blocks.get(1).header.offset + 4, 10);
+        int b1 = okm.blocks.get(1).header.offset;
+        int e9 = okm.records.get(okm.records.size() - 1).offset;
+        byte[] swp = dup.clone();
+        System.arraycopy(dup, b1, swp, 0, e9 - b1);
+        System.arraycopy(dup, 0, swp, e9 - b1, b1);
+        check("同一委託者コード複数・順序違いでも同値",
+                MediaComparator.compare(MediaFile.parse("a", dup), MediaFile.parse("b", swp), opt).isEquivalent());
         // トレーラ合計不一致
         byte[] tb = ok.clone();
         MediaFile m = MediaFile.parse("m", ok);

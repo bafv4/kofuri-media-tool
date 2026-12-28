@@ -12,7 +12,7 @@ import kofuri.core.FieldDef.RecType;
  * 全銀フォーマット（口座振替）媒体ファイル。
  * <ul>
  * <li>120バイト固定長（改行なし）／CRLF・LF・CR 改行付きの両方に対応</li>
- * <li>末尾の EOF(0x1A) は無視</li>
+ * <li>末尾の EOF(0x1A)・改行は無視</li>
  * <li>JIS／EBCDIC は先頭バイトから自動判定</li>
  * <li>マルチ（ヘッダ～トレーラの繰り返し）に対応</li>
  * </ul>
@@ -40,7 +40,8 @@ public final class MediaFile {
 
     public static MediaFile parse(String name, byte[] raw) throws MediaFormatException {
         int end = raw.length;
-        while (end > 0 && raw[end - 1] == 0x1A) end--;
+        // 末尾の EOF(0x1A) と改行は内容に含めない（固定長ファイルの末尾にだけ改行が付く場合がある）
+        while (end > 0 && (raw[end - 1] == 0x1A || raw[end - 1] == 0x0A || raw[end - 1] == 0x0D)) end--;
         if (end == 0) throw new MediaFormatException(name + ": ファイルが空です。");
 
         int first = raw[0] & 0xFF;
@@ -174,18 +175,41 @@ public final class MediaFile {
         if (!hasEndRecord) {
             out.add(Finding.general(Log.Level.WARN, target, "", "エンドレコード(データ区分=9)がありません。"));
         }
+        // 金額・合計欄以外の数字項目の不正は、同じ委託者・同じ項目ごとに1件にまとめて警告する
+        // （全明細で同じ欄が空白、といった場合に警告が明細件数ぶん並ぶのを避ける）
+        java.util.Map<String, Object[]> grouped = new java.util.LinkedHashMap<>(); // {先頭レコード, 項目, 値, 件数}
         for (Rec r : records) {
+            if (Encoding.hasUnknown(r.text)) {
+                out.add(new Finding(Log.Level.WARN, target, blockOf(r), r.type.label, isOld ? r.no : null,
+                        isOld ? null : r.no, null, null, null,
+                        "この媒体の文字コード(" + encoding.label + ")で解釈できないバイトが含まれています（バイト値で比較します）。"));
+            }
             for (FieldDef f : Layout.fieldsOf(r.type)) {
                 if (!f.numeric) continue;
                 String v = r.get(f);
                 if (Rec.parseNum(v) < 0) {
                     boolean critical = f == Layout.D_KINGAKU || f == Layout.T_TOTAL_COUNT
                             || f == Layout.T_TOTAL_AMOUNT;
-                    out.add(new Finding(critical ? Log.Level.ERROR : Log.Level.WARN, target, blockOf(r),
-                            r.type.label, isOld ? r.no : null, isOld ? null : r.no, f.name, isOld ? v : "",
-                            isOld ? "" : v, "数字項目に数字以外が含まれています。"));
+                    if (critical) {
+                        out.add(new Finding(Log.Level.ERROR, target, blockOf(r), r.type.label,
+                                isOld ? r.no : null, isOld ? null : r.no, f.name, isOld ? v : "", isOld ? "" : v,
+                                "数字項目に数字以外が含まれています。"));
+                    } else {
+                        Object[] g = grouped.computeIfAbsent(blockOf(r) + '\u0001' + f,
+                                k -> new Object[] {r, f, v, 0});
+                        g[3] = (Integer) g[3] + 1;
+                    }
                 }
             }
+        }
+        for (Object[] g : grouped.values()) {
+            Rec r = (Rec) g[0];
+            FieldDef f = (FieldDef) g[1];
+            String v = (String) g[2];
+            int n = (Integer) g[3];
+            out.add(new Finding(Log.Level.WARN, target, blockOf(r), r.type.label, isOld ? r.no : null,
+                    isOld ? null : r.no, f.name, isOld ? v : "", isOld ? "" : v,
+                    "数字項目に数字以外が含まれています" + (n > 1 ? "（同じ項目で計 " + n + " レコード。先頭のみ表示）。" : "。")));
         }
         for (Block b : blocks) {
             String shubetsu = b.header.get(Layout.H_SHUBETSU);

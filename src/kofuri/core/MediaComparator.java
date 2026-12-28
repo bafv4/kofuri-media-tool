@@ -60,7 +60,8 @@ public final class MediaComparator {
                 res.onlyOld += ob.data.size();
                 continue;
             }
-            Block nb = cand.remove(0);
+            Block nb = pickBlock(ob, cand, opt);
+            cand.remove(nb);
             if (nb.index < lastNewIndex) blockOrderSame = false;
             lastNewIndex = nb.index;
             BlockPair bp = new BlockPair(ob, nb);
@@ -79,6 +80,27 @@ public final class MediaComparator {
             res.findings.add(Finding.general(Level.WARN, BOTH, "", "委託者の並び順が新旧で異なります。"));
         }
         return res;
+    }
+
+    /**
+     * 同じ委託者コードのブロックが複数ある場合、ヘッダの比較対象項目と合計件数・合計金額が
+     * 一致するものを優先して選ぶ。なければ出現順。
+     */
+    private static Block pickBlock(Block ob, List<Block> cand, CompareOptions opt) {
+        if (cand.size() > 1) {
+            for (Block nb : cand) {
+                boolean same = ob.trailer.get(Layout.T_TOTAL_COUNT).equals(nb.trailer.get(Layout.T_TOTAL_COUNT))
+                        && ob.trailer.get(Layout.T_TOTAL_AMOUNT).equals(nb.trailer.get(Layout.T_TOTAL_AMOUNT));
+                for (FieldDef f : Layout.fieldsOf(RecType.HEADER)) {
+                    if (f != Layout.H_CODE_KUBUN && opt.compared.contains(f)
+                            && !ob.header.get(f).equals(nb.header.get(f))) {
+                        same = false;
+                    }
+                }
+                if (same) return nb;
+            }
+        }
+        return cand.get(0);
     }
 
     private static void compareBlock(BlockPair bp, CompareOptions opt, CompareResult res) {

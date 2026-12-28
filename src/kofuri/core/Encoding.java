@@ -14,6 +14,23 @@ public enum Encoding {
         this.label = label;
     }
 
+    /**
+     * 解釈できないバイトは私用領域の文字 U+E000＋バイト値 に対応させる。
+     * 異なるバイトを同じ文字にしてしまうと、比較で「同じ」と誤判定するため。
+     */
+    private static final char UNKNOWN_BASE = '\uE000';
+
+    public static boolean isUnknown(char ch) {
+        return ch >= UNKNOWN_BASE && ch <= UNKNOWN_BASE + 0xFF;
+    }
+
+    public static boolean hasUnknown(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (isUnknown(s.charAt(i))) return true;
+        }
+        return false;
+    }
+
     private static final char[] EBCDIC_TABLE = buildEbcdic();
 
     private static char[] buildEbcdic() {
@@ -35,7 +52,7 @@ public enum Encoding {
                 String s = new String(new byte[] {(byte) i}, cs);
                 if (s.length() == 1) ch = s.charAt(0);
             }
-            t[i] = ch;
+            t[i] = ch == '\uFFFD' ? (char) (UNKNOWN_BASE + i) : ch;
         }
         // 数字と空白はコードページによらず確定
         for (int d = 0; d < 10; d++) t[0xF0 + d] = (char) ('0' + d);
@@ -54,7 +71,7 @@ public enum Encoding {
             } else if (v >= 0xA1 && v <= 0xDF) {
                 out[i] = (char) (0xFF61 + (v - 0xA1)); // 半角カナ
             } else {
-                out[i] = '\uFFFD';
+                out[i] = (char) (UNKNOWN_BASE + v);
             }
         }
         return new String(out);
@@ -64,11 +81,12 @@ public enum Encoding {
     public byte encode(char ch) {
         if (this == EBCDIC) {
             for (int i = 0; i < 256; i++) {
-                if (EBCDIC_TABLE[i] == ch && ch != '\uFFFD') return (byte) i;
+                if (EBCDIC_TABLE[i] == ch) return (byte) i;
             }
         } else {
             if (ch < 0x80) return (byte) ch;
             if (ch >= 0xFF61 && ch <= 0xFF9F) return (byte) (0xA1 + (ch - 0xFF61));
+            if (isUnknown(ch)) return (byte) (ch - UNKNOWN_BASE);
         }
         throw new IllegalArgumentException("媒体の文字コードで表現できない文字です: '" + ch + "'");
     }

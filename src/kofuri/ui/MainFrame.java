@@ -63,6 +63,7 @@ public final class MainFrame extends JFrame {
     private final LogPanel logPanel = new LogPanel();
     private final SettingsPanel settings = new SettingsPanel();
     private final JTabbedPane tabs = new JTabbedPane();
+    private String lastSuggested = "";
     /** 「参照…」の初期表示フォルダ。起動時はカレントディレクトリ、以降は最後に選んだフォルダ。 */
     private File lastDir = new File(System.getProperty("user.dir"));
 
@@ -166,15 +167,20 @@ public final class MainFrame extends JFrame {
         if (field == newField) suggestOutput();
     }
 
-    /** 新媒体の指定時、出力先が未入力なら「元の名前_結果反映」を提案する。 */
+    /**
+     * 新媒体の指定時、出力先が未入力か、前回の自動提案のままなら「元の名前_結果反映」を提案する
+     * （新媒体を選び直したのに、前の媒体用の出力先が残るのを防ぐ）。利用者が書き換えた出力先は変更しない。
+     */
     private void suggestOutput() {
         String n = newField.getText().trim();
-        if (n.isEmpty() || !outField.getText().trim().isEmpty()) return;
+        String cur = outField.getText().trim();
+        if (n.isEmpty() || !(cur.isEmpty() || cur.equals(lastSuggested))) return;
         File f = new File(n);
         String name = f.getName();
         int dot = name.lastIndexOf('.');
         String out = dot > 0 ? name.substring(0, dot) + "_結果反映" + name.substring(dot) : name + "_結果反映";
-        outField.setText(new File(f.getAbsoluteFile().getParentFile(), out).getPath());
+        lastSuggested = new File(f.getAbsoluteFile().getParentFile(), out).getPath();
+        outField.setText(lastSuggested);
     }
 
     private void installFileDrop(JTextField field) {
