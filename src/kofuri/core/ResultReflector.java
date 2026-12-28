@@ -43,6 +43,8 @@ public final class ResultReflector {
         /** 反映後の媒体。エラーで中止した場合は null。 */
         public byte[] output;
         public int reflected;
+        /** 区別できず振替結果が分かれていたため、反映しなかった（新媒体のままにした）明細の件数。 */
+        public int skipped;
         /** 結果コード別 {件数, 金額}。 */
         public final Map<Character, long[]> stats = new TreeMap<>();
 
@@ -82,6 +84,8 @@ public final class ResultReflector {
             if (f.rec == FieldDef.RecType.DATA) dataFields.add(f);
         }
         Set<String> blocks = new HashSet<>();
+        // 区別できず結果が分かれているため反映しない明細（旧媒体側のレコード）
+        Set<Rec> skip = new HashSet<>();
         for (BlockPair bp : r.compare.blockPairs) {
             Block b = bp.oldBlock;
             String id = MediaComparator.signature(b.header, headerFields)
@@ -93,18 +97,37 @@ public final class ResultReflector {
             if (!"91".equals(b.header.get(Layout.H_SHUBETSU))) {
                 r.findings.add(Finding.general(Level.ERROR, BOTH, b.consignorCode(), "口座振替媒体ではありません。"));
             }
+            // 比較対象項目がすべて同じで区別できない明細（同一口座・同一金額の複数契約など）の中で
+            // 振替結果が分かれている場合、どちらに付けるべきか判断できない。
+            // その明細は新媒体のまま一切変更せず、警告として知らせて残りの反映を続ける。
             for (List<Rec[]> group : bp.duplicateGroups) {
-                Map<String, String> results = new HashMap<>();
+                Map<String, List<Rec[]>> same = new java.util.LinkedHashMap<>();
                 for (Rec[] pair : group) {
-                    String result = pair[0].get(Layout.D_RESULT);
-                    String prev = results.putIfAbsent(MediaComparator.signature(pair[0], dataFields), result);
-                    if (prev != null && !prev.equals(result)) {
-                        r.findings.add(new Finding(Level.ERROR, BOTH, b.consignorCode(), pair[0].type.label,
-                                pair[0].no, pair[1].no, null, null, null,
-                                "区別できない明細の振替結果が異なります。契約の対応を確認してください。")
-                                        .withDetail(MediaComparator.summary(pair[0])));
-                        break;
+                    same.computeIfAbsent(MediaComparator.signature(pair[0], dataFields), k -> new ArrayList<>())
+                            .add(pair);
+                }
+                for (List<Rec[]> sub : same.values()) {
+                    boolean differ = false;
+                    for (Rec[] pair : sub) {
+                        if (!pair[0].get(Layout.D_RESULT).equals(sub.get(0)[0].get(Layout.D_RESULT))) differ = true;
                     }
+                    if (!differ) continue;
+                    StringBuilder olds = new StringBuilder();
+                    List<Integer> newNos = new ArrayList<>();
+                    for (Rec[] pair : sub) {
+                        skip.add(pair[0]);
+                        olds.append(olds.length() == 0 ? "" : "、").append("旧#").append(pair[0].no).append("(結果")
+                                .append(pair[0].get(Layout.D_RESULT)).append(')');
+                        newNos.add(pair[1].no);
+                    }
+                    java.util.Collections.sort(newNos);
+                    StringBuilder news = new StringBuilder();
+                    for (int no : newNos) news.append(news.length() == 0 ? "" : "、").append("新#").append(no);
+                    r.findings.add(new Finding(Level.WARN, BOTH, b.consignorCode(), sub.get(0)[0].type.label,
+                            sub.get(0)[0].no, null, null, null, null,
+                            "【要確認】区別できない明細の振替結果が異なるため、該当 " + sub.size()
+                                    + " 件は反映していません（新媒体のまま変更なし）。旧媒体: " + olds + " ／ 新媒体の該当明細: "
+                                    + news).withDetail("／ " + MediaComparator.summary(sub.get(0)[0])));
                 }
             }
         }
@@ -116,7 +139,8 @@ public final class ResultReflector {
 
         for (BlockPair bp : r.compare.blockPairs) {
             String code = bp.oldBlock.consignorCode();
-            long okC = 0, okA = 0, ngC = 0, ngA = 0;
+            long okC = 0, okA = 0, ngC = 0, ngA = 0;     // 旧媒体の明細の集計（旧トレーラの検査用）
+            long wOkC = 0, wOkA = 0, wNgC = 0, wNgA = 0; // 出力する明細の集計（トレーラ再集計用）
 
             for (Rec[] p : bp.pairs) {
                 Rec o = p[0];
@@ -139,21 +163,35 @@ public final class ResultReflector {
                             Layout.D_RESULT.name, String.valueOf(rc), String.valueOf(cur),
                             "新媒体に既に振替結果コードが設定されています。").withDetail(MediaComparator.summary(o)));
                 }
-                int pos = n.offset + Layout.D_RESULT.offset;
-                out[pos] = enc.encode(rc);
-                allowed.set(pos);
-                r.reflected++;
-
                 long amt = n.num(Layout.D_KINGAKU);
-                long[] st = r.stats.computeIfAbsent(rc, k -> new long[2]);
-                st[0]++;
-                st[1] += amt;
                 if (rc == '0') {
                     okC++;
                     okA += amt;
                 } else {
                     ngC++;
                     ngA += amt;
+                }
+                if (skip.contains(o)) {
+                    // 反映しない明細: 新媒体のバイトに触れない。出力上は新媒体の結果コード（0 または空白）のまま
+                    r.skipped++;
+                    wOkC++;
+                    wOkA += amt;
+                    continue;
+                }
+                int pos = n.offset + Layout.D_RESULT.offset;
+                out[pos] = enc.encode(rc);
+                allowed.set(pos);
+                r.reflected++;
+
+                long[] st = r.stats.computeIfAbsent(rc, k -> new long[2]);
+                st[0]++;
+                st[1] += amt;
+                if (rc == '0') {
+                    wOkC++;
+                    wOkA += amt;
+                } else {
+                    wNgC++;
+                    wNgA += amt;
                 }
             }
 
@@ -176,10 +214,11 @@ public final class ResultReflector {
                 }
             }
             if (mode == TrailerMode.RECALC) {
-                put(out, allowed, enc, nt, Layout.T_OK_COUNT, zero(okC, 6));
-                put(out, allowed, enc, nt, Layout.T_OK_AMOUNT, zero(okA, 12));
-                put(out, allowed, enc, nt, Layout.T_NG_COUNT, zero(ngC, 6));
-                put(out, allowed, enc, nt, Layout.T_NG_AMOUNT, zero(ngA, 12));
+                // 出力する明細と整合する値を書く（反映しなかった明細は新媒体の結果コードのまま＝振替済側に数える）
+                put(out, allowed, enc, nt, Layout.T_OK_COUNT, zero(wOkC, 6));
+                put(out, allowed, enc, nt, Layout.T_OK_AMOUNT, zero(wOkA, 12));
+                put(out, allowed, enc, nt, Layout.T_NG_COUNT, zero(wNgC, 6));
+                put(out, allowed, enc, nt, Layout.T_NG_AMOUNT, zero(wNgA, 12));
             } else if (mode == TrailerMode.COPY) {
                 put(out, allowed, enc, nt, Layout.T_OK_COUNT, ot.get(Layout.T_OK_COUNT));
                 put(out, allowed, enc, nt, Layout.T_OK_AMOUNT, ot.get(Layout.T_OK_AMOUNT));
@@ -195,7 +234,7 @@ public final class ResultReflector {
         }
 
         // ---- 出力内容の自己検証 ----
-        String err = verify(r.compare, newM, out, allowed, mode);
+        String err = verify(r.compare, newM, out, allowed, mode, skip);
         if (err != null) {
             r.findings.add(Finding.general(Level.ERROR, BOTH, "", "出力内容の検証に失敗したため中止しました: " + err));
             return r;
@@ -207,7 +246,7 @@ public final class ResultReflector {
     }
 
     private static String verify(CompareResult matched, MediaFile newM, byte[] out, BitSet allowed,
-            TrailerMode mode) {
+            TrailerMode mode, Set<Rec> skip) {
         if (out.length != newM.raw.length) return "出力サイズが新媒体と異なります。";
         for (int i = 0; i < out.length; i++) {
             if (out[i] != newM.raw[i] && !allowed.get(i)) return "想定外の位置(" + i + "バイト目)が変更されています。";
@@ -219,10 +258,15 @@ public final class ResultReflector {
             for (Rec[] pair : bp.pairs) {
                 int pos = pair[1].offset;
                 String rc = enc.decode(out, pos + Layout.D_RESULT.offset, 1);
-                if (!rc.equals(pair[0].get(Layout.D_RESULT))) return "転記先の結果コードが一致しません。";
+                if (skip.contains(pair[0])) {
+                    // 反映しない明細は新媒体のまま
+                    if (!rc.equals(pair[1].get(Layout.D_RESULT))) return "反映しないはずの明細が変更されています。";
+                } else if (!rc.equals(pair[0].get(Layout.D_RESULT))) {
+                    return "転記先の結果コードが一致しません。";
+                }
                 long amount = Rec.parseNum(enc.decode(out, pos + Layout.D_KINGAKU.offset, Layout.D_KINGAKU.length));
                 if (amount < 0 || amount != pair[0].num(Layout.D_KINGAKU)) return "明細金額が一致しません。";
-                if ("0".equals(rc)) {
+                if ("0".equals(rc) || " ".equals(rc)) {
                     paid++;
                     paidAmount += amount;
                 } else {
@@ -230,12 +274,18 @@ public final class ResultReflector {
                     failedAmount += amount;
                 }
             }
-            if (mode != TrailerMode.NONE) {
-                Rec t = bp.newBlock.trailer;
-                Rec check = new Rec(t.no, t.offset, t.type, enc.decode(out, t.offset, Layout.RECORD_LENGTH));
+            Rec t = bp.newBlock.trailer;
+            Rec check = new Rec(t.no, t.offset, t.type, enc.decode(out, t.offset, Layout.RECORD_LENGTH));
+            if (mode == TrailerMode.RECALC) {
                 if (check.num(Layout.T_OK_COUNT) != paid || check.num(Layout.T_OK_AMOUNT) != paidAmount
                         || check.num(Layout.T_NG_COUNT) != failed || check.num(Layout.T_NG_AMOUNT) != failedAmount) {
                     return "出力トレーラと出力明細の集計が一致しません。";
+                }
+            } else if (mode == TrailerMode.COPY) {
+                Rec ot = bp.oldBlock.trailer;
+                for (FieldDef f : List.of(Layout.T_OK_COUNT, Layout.T_OK_AMOUNT, Layout.T_NG_COUNT,
+                        Layout.T_NG_AMOUNT)) {
+                    if (!check.get(f).equals(ot.get(f))) return "出力トレーラが旧媒体のトレーラと一致しません。";
                 }
             }
         }

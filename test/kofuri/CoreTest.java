@@ -95,8 +95,7 @@ public final class CoreTest {
 
             // --- 結果反映 ---
             o.get(0).items.get(1).result = '1';
-            o.get(0).items.get(4).result = '1';
-            o.get(0).items.get(5).result = '1';
+            o.get(0).items.get(5).result = '1'; // 重複キーの片方だけ不能（この2件は反映されない）
             if (multi) o.get(1).items.get(1).result = '9';
             for (String nl : new String[] {"\r\n", ""}) {
                 for (Encoding enc : Encoding.values()) {
@@ -121,16 +120,18 @@ public final class CoreTest {
                             check(q + "自由使用欄は新のまま", d.get(Layout.D_KOKYAKU_NO).startsWith("N-"));
                         }
                     }
-                    check(q + "不能件数", ng == (multi ? 4 : 3));
+                    check(q + "不能件数", ng == (multi ? 2 : 1));
                     Rec t = null;
                     for (kofuri.core.Block b : out.blocks) {
                         if (b.consignorCode().equals("0000012345")) t = b.trailer;
                     }
-                    check(q + "トレーラ再集計", t.num(Layout.T_OK_COUNT) == 3 && t.num(Layout.T_NG_COUNT) == 3
-                            && t.num(Layout.T_NG_AMOUNT) == 15000 && t.num(Layout.T_OK_AMOUNT) == 17100);
-                    check(q + "並び順変更の警告", rr.count(Log.Level.WARN) > 0);
-                    // 反映後は旧返却媒体と（結果コード込みで）同値
-                    check(q + "反映後は旧返却と同値", MediaComparator.compare(om, out, opt).isEquivalent());
+                    check(q + "トレーラ再集計", t.num(Layout.T_OK_COUNT) == 5 && t.num(Layout.T_NG_COUNT) == 1
+                            && t.num(Layout.T_NG_AMOUNT) == 12000 && t.num(Layout.T_OK_AMOUNT) == 20100);
+                    check(q + "重複キー要確認の警告", rr.count(Log.Level.WARN) > 0);
+                    // 反映後、旧返却媒体と結果コードが違うのは、反映しなかった重複明細の1件だけ
+                    Integer rcDiff = MediaComparator.compare(om, out, opt).fieldDiffCounts
+                            .get(Layout.D_RESULT.toString());
+                    check(q + "未反映の重複明細以外は旧返却と同じ結果", rr.skipped == 2 && Integer.valueOf(1).equals(rcDiff));
                 }
             }
             // トレーラ更新なし
@@ -141,7 +142,7 @@ public final class CoreTest {
                     rr.success() && MediaFile.parse("x", rr.output).blocks.get(0).trailer.num(Layout.T_NG_COUNT) == 0);
             rr = ResultReflector.reflect(mf("o", o, true, "\r\n", Encoding.JIS), nmf, opt, TrailerMode.COPY, NOLOG);
             check(p + "トレーラ転記",
-                    rr.success() && MediaFile.parse("x", rr.output).blocks.get(0).trailer.num(Layout.T_NG_COUNT) == 3);
+                    rr.success() && MediaFile.parse("x", rr.output).blocks.get(0).trailer.num(Layout.T_NG_COUNT) == 2);
 
             // 差異がある場合は反映中止
             rr = ResultReflector.reflect(mf("o", o, true, "\r\n", Encoding.JIS),

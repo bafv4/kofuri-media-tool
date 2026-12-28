@@ -109,7 +109,11 @@ public final class Operations {
                 if (sb.length() > 0) sb.append("、");
                 sb.append(Layout.resultCodeName(e.getKey())).append(' ').append(e.getValue()[0]).append("件");
             }
+            if (rr.skipped > 0) {
+                log.warn("未反映（新媒体のまま変更なし）: " + rr.skipped + " 件。該当明細は警告を確認し、別途対応してください。");
+            }
             out.summary = "振替結果を反映しました（" + rr.reflected + " 件: " + sb + "）"
+                    + (rr.skipped > 0 ? "　【未反映 " + rr.skipped + " 件あり】" : "")
                     + (out.warnings > 0 ? "　※警告 " + out.warnings + " 件あり。内容を確認してください" : "");
             log.log(out.warnings > 0 ? Level.WARN : Level.INFO, "結果: " + out.summary);
         } else {

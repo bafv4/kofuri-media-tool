@@ -23,8 +23,27 @@ final class SafetyTest {
         check("依頼媒体を返却として使用不可", !accepted(mf("old", old, false, "", Encoding.JIS), input, opt));
         old.get(0).items.get(5).result = '1';
         Collections.swap(fresh.get(0).items, 4, 5);
-        check("重複契約の誤反映防止", !accepted(mf("old", old, true, "", Encoding.JIS),
-                mf("new", fresh, false, "", Encoding.JIS), opt));
+        // 区別できない重複明細で結果が分かれた場合: 中止せず、該当明細だけ新媒体のままにして警告する
+        ResultReflector.Result dupR = ResultReflector.reflect(mf("old", old, true, "", Encoding.JIS),
+                mf("new", fresh, false, "", Encoding.JIS), opt, TrailerMode.RECALC, NOLOG);
+        check("重複契約があっても続行", dupR.success() && dupR.skipped == 2 && dupR.reflected == 4);
+        boolean dupWarn = false;
+        for (Finding f : dupR.findings) {
+            if (f.level == Log.Level.WARN && f.message.contains("要確認")) dupWarn = true;
+        }
+        check("重複契約は要確認の警告", dupWarn);
+        if (dupR.success()) {
+            List<Rec> dupOut = MediaFile.parse("out", dupR.output).blocks.get(0).data;
+            MediaFile dupNew = mf("new", fresh, false, "", Encoding.JIS);
+            boolean untouched = true;
+            for (int i = 4; i <= 5; i++) {
+                int off = dupOut.get(i).offset;
+                for (int k = 0; k < Layout.RECORD_LENGTH; k++) {
+                    if (dupR.output[off + k] != dupNew.raw[off + k]) untouched = false;
+                }
+            }
+            check("重複契約: 該当明細は新媒体と1バイトも変わらない", untouched);
+        }
         Consignor a = old.get(0).copy(), b = old.get(0).copy();
         a.items.clear();
         b.items.clear();

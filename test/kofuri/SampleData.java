@@ -160,9 +160,7 @@ public final class SampleData {
             Files.write(dir.resolve(p + "_2_新_依頼.txt"), build(nw, false, "\r\n", Encoding.JIS));
             // 返却: 資金不足・その他を混ぜる
             o.get(0).items.get(1).result = '1';
-            // 重複キーの2件は同じ結果にする（異なる場合は反映中止）。
-            o.get(0).items.get(4).result = '1';
-            o.get(0).items.get(5).result = '1';
+            o.get(0).items.get(5).result = '1'; // 重複キーの片方だけ不能（反映時に「要確認」の警告が出て、この2件は反映されない）
             if (multi) o.get(1).items.get(1).result = '9';
             Files.write(dir.resolve(p + "_3_旧_返却(結果入り).txt"), build(o, true, "\r\n", Encoding.JIS));
             // 差異あり: 金額違い・1件欠落
