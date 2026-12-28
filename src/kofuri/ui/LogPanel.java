@@ -73,7 +73,7 @@ public final class LogPanel extends JPanel implements Log {
     }
 
     private void save() {
-        JFileChooser fc = new JFileChooser();
+        JFileChooser fc = new JFileChooser(System.getProperty("user.dir"));
         fc.setDialogTitle("ログの保存先");
         fc.setSelectedFile(new java.io.File("kofuri-tool-"
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".log"));

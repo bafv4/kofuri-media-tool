@@ -63,7 +63,8 @@ public final class MainFrame extends JFrame {
     private final LogPanel logPanel = new LogPanel();
     private final SettingsPanel settings = new SettingsPanel();
     private final JTabbedPane tabs = new JTabbedPane();
-    private File lastDir;
+    /** 「参照…」の初期表示フォルダ。起動時はカレントディレクトリ、以降は最後に選んだフォルダ。 */
+    private File lastDir = new File(System.getProperty("user.dir"));
 
     public MainFrame() {
         super("口座振替媒体 新旧照合・結果反映ツール（全銀フォーマット）");
