@@ -162,13 +162,13 @@ public final class MediaComparator {
                 Rec o = oRest.get(i);
                 res.onlyOld++;
                 res.findings.add(new Finding(Level.ERROR, BOTH, code, RecType.DATA.label, o.no, null, null, null,
-                        null, "旧媒体にのみ存在するデータです: " + summary(o)));
+                        null, "旧媒体にのみ存在するデータです。").withDetail(summary(o)));
             }
             for (int i = m; i < nRest.size(); i++) {
                 Rec n = nRest.get(i);
                 res.onlyNew++;
                 res.findings.add(new Finding(Level.ERROR, BOTH, code, RecType.DATA.label, null, n.no, null, null,
-                        null, "新媒体にのみ存在するデータです: " + summary(n)));
+                        null, "新媒体にのみ存在するデータです。").withDetail(summary(n)));
             }
             groupPairs.sort(Comparator.comparingInt(p -> p[0].no));
             bp.pairs.addAll(groupPairs);
@@ -178,7 +178,7 @@ public final class MediaComparator {
             for (Rec n : rest) {
                 res.onlyNew++;
                 res.findings.add(new Finding(Level.ERROR, BOTH, code, RecType.DATA.label, null, n.no, null, null,
-                        null, "新媒体にのみ存在するデータです: " + summary(n)));
+                        null, "新媒体にのみ存在するデータです。").withDetail(summary(n)));
             }
         }
 
@@ -212,9 +212,9 @@ public final class MediaComparator {
             String nv = n.get(f);
             if (!ov.equals(nv)) {
                 res.fieldDiffs++;
-                String hint = o.type == RecType.DATA ? "値が異なります: " + summary(o) : "値が異なります。";
+                res.fieldDiffCounts.merge(f.toString(), 1, Integer::sum);
                 res.findings.add(new Finding(Level.ERROR, BOTH, code, o.type.label, o.no, n.no, f.name, ov, nv,
-                        hint));
+                        "値が異なります。").withDetail(o.type == RecType.DATA ? summary(o) : null));
             }
         }
     }

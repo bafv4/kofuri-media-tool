@@ -35,6 +35,7 @@ public final class LogPanel extends JPanel implements Log {
     private final JCheckBox autoScroll = new JCheckBox("自動スクロール", true);
     private final SimpleAttributeSet info = new SimpleAttributeSet();
     private final SimpleAttributeSet warn = new SimpleAttributeSet();
+    private final SimpleAttributeSet error = new SimpleAttributeSet();
 
     public LogPanel() {
         super(new BorderLayout(0, 4));
@@ -42,6 +43,8 @@ public final class LogPanel extends JPanel implements Log {
         pane.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
         StyleConstants.setForeground(info, new Color(0x202020));
         StyleConstants.setForeground(warn, new Color(0x9A5B00));
+        StyleConstants.setForeground(error, new Color(0xB00020));
+        StyleConstants.setBold(error, true);
 
         JButton clear = new JButton("クリア");
         clear.addActionListener(e -> pane.setText(""));
@@ -55,12 +58,13 @@ public final class LogPanel extends JPanel implements Log {
         add(new JScrollPane(pane), BorderLayout.CENTER);
     }
 
-    private final ArrayDeque<String> pending = new ArrayDeque<>();
+    /** 未表示のログ行 {種別, 文字列}。 */
+    private final ArrayDeque<Object[]> pending = new ArrayDeque<>();
     private boolean scheduled;
 
     @Override
     public synchronized void log(Level level, String message) {
-        pending.add(LocalDateTime.now().format(TS) + " [" + level.label + "] " + message + "\n");
+        pending.add(new Object[] {level, LocalDateTime.now().format(TS) + " [" + level.label + "] " + message + "\n"});
         if (!scheduled) {
             scheduled = true;
             SwingUtilities.invokeLater(this::flush);
@@ -68,14 +72,23 @@ public final class LogPanel extends JPanel implements Log {
     }
 
     private void flush() {
-        StringBuilder batch = new StringBuilder();
+        java.util.List<Object[]> batch;
         synchronized (this) {
-            while (!pending.isEmpty()) batch.append(pending.removeFirst());
+            batch = new java.util.ArrayList<>(pending);
+            pending.clear();
             scheduled = false;
         }
         StyledDocument doc = pane.getStyledDocument();
         try {
-            doc.insertString(doc.getLength(), batch.toString(), info);
+            // 同じ種別が続く行はまとめて挿入する（色分けは種別ごと）
+            int i = 0;
+            while (i < batch.size()) {
+                Level lv = (Level) batch.get(i)[0];
+                StringBuilder run = new StringBuilder();
+                while (i < batch.size() && batch.get(i)[0] == lv) run.append((String) batch.get(i++)[1]);
+                doc.insertString(doc.getLength(), run.toString(),
+                        lv == Level.ERROR ? error : lv == Level.WARN ? warn : info);
+            }
             if (doc.getLength() > 500000) {
                 int cut = doc.getLength() - 400000;
                 doc.remove(0, cut + doc.getText(cut, 400000).indexOf('\n') + 1);

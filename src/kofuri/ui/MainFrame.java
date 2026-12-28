@@ -270,7 +270,10 @@ public final class MainFrame extends JFrame {
                 } catch (Exception ex) {
                     Throwable c = ex.getCause() != null ? ex.getCause() : ex;
                     String msg = c.getMessage() != null ? c.getMessage() : c.toString();
-                    logPanel.error("処理を中断しました (" + c.getClass().getSimpleName() + ")");
+                    // 形式エラー・上限エラーの文言はパスや明細の値を含まないのでログに残す
+                    boolean safe = c instanceof kofuri.core.MediaFormatException
+                            || c instanceof Operations.LimitException;
+                    logPanel.error("処理を中断しました" + (safe ? ": " + msg : " (" + c.getClass().getSimpleName() + ")"));
                     findingModel.set(new ArrayList<>());
                     setBanner("処理を中断しました: " + msg, NG_BG);
                     status.setText("エラー");
@@ -353,7 +356,7 @@ public final class MainFrame extends JFrame {
                 case 6: return f.field;
                 case 7: return f.field.isEmpty() ? "" : "[" + f.oldValue + "]";
                 case 8: return f.field.isEmpty() ? "" : "[" + f.newValue + "]";
-                default: return f.message;
+                default: return f.fullMessage();
             }
         }
     }

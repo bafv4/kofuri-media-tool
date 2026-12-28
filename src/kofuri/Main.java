@@ -62,8 +62,9 @@ public final class Main {
                 return 2;
             }
             return o.ok ? 0 : 1;
-        } catch (Operations.LimitException e) {
-            System.err.println(e.getMessage());
+        } catch (Operations.LimitException | kofuri.core.MediaFormatException e) {
+            // これらのメッセージは定型文とレコード番号だけで、パスや明細の値を含まない
+            System.err.println("エラー: " + e.getMessage());
             return 2;
         } catch (Exception e) {
             System.err.println("実行エラー (" + e.getClass().getSimpleName() + ")。入力形式、サイズ、保存先を確認してください。");

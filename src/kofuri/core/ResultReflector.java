@@ -39,7 +39,7 @@ public final class ResultReflector {
     public static final class Result {
         /** 反映前の新旧照合結果（振替結果関連項目を除いて比較）。 */
         public CompareResult compare;
-        public final List<Finding> findings = new FindingList();
+        public final FindingList findings = new FindingList();
         /** 反映後の媒体。エラーで中止した場合は null。 */
         public byte[] output;
         public int reflected;
@@ -47,11 +47,7 @@ public final class ResultReflector {
         public final Map<Character, long[]> stats = new TreeMap<>();
 
         public int count(Level lv) {
-            int c = 0;
-            for (Finding f : findings) {
-                if (f.level == lv) c++;
-            }
-            return c;
+            return findings.total(lv);
         }
 
         public boolean success() {
@@ -105,7 +101,8 @@ public final class ResultReflector {
                     if (prev != null && !prev.equals(result)) {
                         r.findings.add(new Finding(Level.ERROR, BOTH, b.consignorCode(), pair[0].type.label,
                                 pair[0].no, pair[1].no, null, null, null,
-                                "区別できない明細の振替結果が異なります。契約の対応を確認してください。"));
+                                "区別できない明細の振替結果が異なります。契約の対応を確認してください。")
+                                        .withDetail(MediaComparator.summary(pair[0])));
                         break;
                     }
                 }
@@ -129,18 +126,18 @@ public final class ResultReflector {
                 if (rc < '0' || rc > '9') {
                     r.findings.add(new Finding(Level.ERROR, BOTH, code, o.type.label, o.no, n.no,
                             Layout.D_RESULT.name, String.valueOf(rc), String.valueOf(cur),
-                            "旧媒体の振替結果コードが数字ではありません。"));
+                            "旧媒体の振替結果コードが数字ではありません。").withDetail(MediaComparator.summary(o)));
                     continue;
                 }
                 if ("0123489".indexOf(rc) < 0) {
                     r.findings.add(new Finding(Level.ERROR, BOTH, code, o.type.label, o.no, n.no,
                             Layout.D_RESULT.name, String.valueOf(rc), String.valueOf(cur),
-                            "全銀規定外の振替結果コードです。"));
+                            "全銀規定外の振替結果コードです。").withDetail(MediaComparator.summary(o)));
                 }
                 if (cur != '0' && cur != ' ') {
                     r.findings.add(new Finding(Level.ERROR, BOTH, code, o.type.label, o.no, n.no,
                             Layout.D_RESULT.name, String.valueOf(rc), String.valueOf(cur),
-                            "新媒体に既に振替結果コードが設定されています。"));
+                            "新媒体に既に振替結果コードが設定されています。").withDetail(MediaComparator.summary(o)));
                 }
                 int pos = n.offset + Layout.D_RESULT.offset;
                 out[pos] = enc.encode(rc);

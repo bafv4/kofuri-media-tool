@@ -169,8 +169,8 @@ public final class MediaFile {
      *
      * @param target 表示用の対象名（"旧" / "新"）
      */
-    public List<Finding> validate(String target) {
-        List<Finding> out = new FindingList();
+    public FindingList validate(String target) {
+        FindingList out = new FindingList();
         boolean isOld = target.startsWith("旧");
         if (!hasEndRecord) {
             out.add(Finding.general(Log.Level.WARN, target, "", "エンドレコード(データ区分=9)がありません。"));
@@ -231,8 +231,9 @@ public final class MediaFile {
                         + ")がデータレコード件数(" + b.data.size() + ")と一致しません。"));
             }
             if (!bad && ta >= 0 && ta != sum) {
-                out.add(Finding.general(Log.Level.ERROR, target, b.consignorCode(), "トレーラの合計金額(" + ta
-                        + ")がデータレコードの引落金額合計(" + sum + ")と一致しません。"));
+                out.add(Finding.general(Log.Level.ERROR, target, b.consignorCode(),
+                        "トレーラの合計金額がデータレコードの引落金額合計と一致しません。")
+                        .withDetail("（トレーラ=" + ta + " 明細合計=" + sum + "）"));
             }
         }
         return out;

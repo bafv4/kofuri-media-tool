@@ -15,7 +15,9 @@ public final class Operations {
     /** 処理結果。 */
     public static final class Outcome {
         public boolean reflectMode;
-        public List<Finding> findings;
+        public FindingList findings;
+        /** 一覧に表示しきれず省略した検出事項の件数。 */
+        public int omitted;
         public CompareResult compare;
         public ResultReflector.Result reflect;
         public Path output;
@@ -65,7 +67,8 @@ public final class Operations {
         out.ok = cr.isEquivalent();
         String cnt = "対応 " + cr.matchedRecords + " 件／旧のみ " + cr.onlyOld + " 件／新のみ " + cr.onlyNew
                 + " 件／項目差異 " + cr.fieldDiffs + " 件／警告 " + out.warnings + " 件";
-        out.summary = out.ok ? "同値です（比較対象項目に差異なし）　" + cnt : "差異があります（エラー " + out.errors + " 件）　" + cnt;
+        out.summary = (out.ok ? "同値です（比較対象項目に差異なし）　" + cnt : "差異があります（エラー " + out.errors + " 件）　" + cnt)
+                + omittedNote(out);
         log.log(out.ok ? Level.INFO : Level.ERROR, "結果: " + out.summary);
         log.info("===== 同値確認 終了 =====");
         return out;
@@ -110,7 +113,7 @@ public final class Operations {
                     + (out.warnings > 0 ? "　※警告 " + out.warnings + " 件あり。内容を確認してください" : "");
             log.log(out.warnings > 0 ? Level.WARN : Level.INFO, "結果: " + out.summary);
         } else {
-            out.summary = "反映を中止しました（エラー " + out.errors + " 件）。出力ファイルは作成していません";
+            out.summary = "反映を中止しました（エラー " + out.errors + " 件）。出力ファイルは作成していません" + omittedNote(out);
             log.error("結果: " + out.summary);
         }
         log.info("===== 振替結果反映 終了 =====");
@@ -122,16 +125,38 @@ public final class Operations {
         for (Finding f : out.findings) {
             if (++logged <= 500) log.log(f.level, f.toLogLine());
             else if (logged == 501) log.warn("検出事項のログは先頭500件までです。");
-            if (f.level == Level.ERROR) out.errors++;
-            if (f.level == Level.WARN) out.warnings++;
         }
+        // 件数は、一覧に保持していない分も含めた全件数
+        out.errors = out.findings.total(Level.ERROR);
+        out.warnings = out.findings.total(Level.WARN);
+        out.omitted = out.findings.omitted();
+        if (out.compare != null && !out.compare.fieldDiffCounts.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, Integer> e : out.compare.fieldDiffCounts.entrySet()) {
+                if (sb.length() > 0) sb.append("、");
+                sb.append(e.getKey()).append(' ').append(e.getValue()).append(" 件");
+            }
+            log.info("項目別の差異件数: " + sb);
+            if (out.omitted > 0) {
+                out.findings.add(Finding.general(Level.INFO, "旧⇔新", "", "項目別の差異件数: " + sb));
+            }
+        }
+        if (out.omitted > 0) {
+            log.warn("検出事項が多いため、結果一覧は種別ごとに先頭 " + FindingList.KEEP_PER_LEVEL + " 件までです（他 "
+                    + out.omitted + " 件は省略。件数と判定は全件で行っています）。");
+        }
+    }
+
+    private static String omittedNote(Outcome out) {
+        return out.omitted > 0 ? "　※一覧は種別ごとに先頭 " + FindingList.KEEP_PER_LEVEL + " 件まで（他 " + out.omitted
+                + " 件省略）" : "";
     }
 
     private static MediaFile load(String label, Path p, Log log) throws IOException, MediaFormatException {
         byte[] raw = Files.readAllBytes(p);
         log.info(label + " (" + raw.length + " バイト, SHA-256="
                 + sha256(raw) + ")");
-        MediaFile m = MediaFile.parse(p.getFileName().toString(), raw);
+        MediaFile m = MediaFile.parse(label, raw);
         log.info("  " + m.encoding.label + " / ブロック数 " + m.blocks.size() + " / レコード数 " + m.records.size());
         return m;
     }

@@ -55,6 +55,27 @@ final class SafetyTest {
         unknown[240 + 111] = '7';
         check("規定外コード", !accepted(MediaFile.parse("old", unknown), input, opt));
         check("新媒体の結果上書き防止", !accepted(returned, returned, opt));
+        // 検出事項が大量でも中止せず、全件数で判定し、どの項目が違うかが分かる
+        List<Consignor> many = SampleData.oldSet(false);
+        Consignor mc = many.get(0);
+        mc.items.clear();
+        for (int i = 0; i < 12000; i++) {
+            mc.items.add(new SampleData.Item("0001", "ﾐﾂﾊﾞｷﾞﾝｺｳ", "101", "ｼﾝｼﾞﾕｸ", "1", String.format("%07d", i),
+                    "ﾔﾏﾀﾞ ﾀﾛｳ", 1000, "0", "K" + i));
+        }
+        byte[] manyOld = SampleData.build(many, false, "", Encoding.JIS);
+        byte[] manyNew = SampleData.build(SampleData.newSet(many), false, "", Encoding.JIS);
+        for (Rec r : MediaFile.parse("n", manyNew).records) {
+            if (r.type.code == '2') manyNew[r.offset + Layout.D_SHINKI_CODE.offset] = '1';
+        }
+        CompareResult big = MediaComparator.compare(MediaFile.parse("o", manyOld), MediaFile.parse("n", manyNew), opt);
+        check("大量差異: 全件数で判定", !big.isEquivalent() && big.errors() == 12000 && big.fieldDiffs == 12000);
+        check("大量差異: 保持件数は上限まで", big.findings.size() <= 3 * FindingList.KEEP_PER_LEVEL
+                && big.findings.omitted() == 12000 - FindingList.KEEP_PER_LEVEL);
+        check("大量差異: 項目別件数", Integer.valueOf(12000).equals(big.fieldDiffCounts.get("データ.新規コード")));
+        check("大量差異: 反映は中止", !ResultReflector.reflect(MediaFile.parse("o", manyOld),
+                MediaFile.parse("n", manyNew), opt, TrailerMode.NONE, NOLOG).success());
+
         Path dir = Files.createTempDirectory("kofuri-test");
         Path src = dir.resolve("secret-old"), dst = dir.resolve("secret-new"), out = dir.resolve("secret-out");
         try {
@@ -74,6 +95,10 @@ final class SafetyTest {
             check("金額差異", !Operations.compare(src, dst, opt, capture).ok);
             for (String sensitive : List.of("secret-", "1111111", "ﾔﾏﾀﾞ", "0000012345", "0000005000", "12000")) {
                 check("ログの機微情報除外 " + sensitive, log.indexOf(sensitive) < 0);
+            }
+            // ログには定型の説明と項目名が残り、何が起きたか分かる
+            for (String expected : List.of("値が異なります", "引落金額", "項目別の差異件数", "旧媒体にのみ存在するデータです")) {
+                check("ログに説明が残る " + expected, log.indexOf(expected) >= 0);
             }
             try (var files = Files.list(dir)) {
                 check("一時ファイル削除", files.count() == 3);

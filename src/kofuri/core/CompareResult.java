@@ -21,7 +21,9 @@ public final class CompareResult {
         }
     }
 
-    public final List<Finding> findings = new FindingList();
+    public final FindingList findings = new FindingList();
+    /** 項目ごとの差異件数（項目名 → 件数）。全件が同じ項目で違う、といった傾向をつかむためのもの。 */
+    public final java.util.Map<String, Integer> fieldDiffCounts = new java.util.LinkedHashMap<>();
     public final List<BlockPair> blockPairs = new ArrayList<>();
     boolean encodingDiffers;
     public int matchedRecords;
@@ -30,11 +32,7 @@ public final class CompareResult {
     public int fieldDiffs;
 
     public int count(Log.Level lv) {
-        int c = 0;
-        for (Finding f : findings) {
-            if (f.level == lv) c++;
-        }
-        return c;
+        return findings.total(lv);
     }
 
     public int errors() {

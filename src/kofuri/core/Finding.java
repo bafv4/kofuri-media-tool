@@ -13,10 +13,19 @@ public final class Finding {
     public final String field;
     public final String oldValue;
     public final String newValue;
+    /** 定型の説明。氏名・口座・金額・委託者コード・パスを含めない（ログに出力される）。 */
     public final String message;
+    /** 明細を特定するための補足（氏名・口座・金額などを含み得る）。画面の結果一覧にだけ表示する。 */
+    public final String detail;
 
     public Finding(Log.Level level, String target, String block, String recType, Integer oldNo, Integer newNo,
             String field, String oldValue, String newValue, String message) {
+        this(level, target, block, recType, oldNo, newNo, field, oldValue, newValue, message, "");
+    }
+
+    private Finding(Log.Level level, String target, String block, String recType, Integer oldNo, Integer newNo,
+            String field, String oldValue, String newValue, String message, String detail) {
+        this.detail = detail;
         this.level = level;
         this.target = target;
         this.block = block == null ? "" : block;
@@ -33,25 +42,29 @@ public final class Finding {
         return new Finding(level, target, block, null, null, null, null, null, null, message);
     }
 
-    /** ログ出力用の1行表現。 */
+    /** 補足（値を含む情報）を付けた複製を返す。 */
+    public Finding withDetail(String d) {
+        return new Finding(level, target, block, recType, oldNo, newNo, field, oldValue, newValue, message,
+                d == null ? "" : d);
+    }
+
+    /** 画面の結果一覧に表示する内容（説明＋補足）。 */
+    public String fullMessage() {
+        return detail.isEmpty() ? message : message + " " + detail;
+    }
+
+    /**
+     * ログ出力用の1行表現。レコード番号・項目名・定型の説明だけを出力し、
+     * 委託者コード、旧値・新値、補足（氏名・口座・金額など）は出力しない。
+     */
     public String toLogLine() {
         StringBuilder sb = new StringBuilder();
         sb.append('[').append(target).append(']');
-        // 明細やパスを含む自由文、旧値・新値、委託者コードは画面の結果一覧だけで扱う。
         if (!recType.isEmpty()) sb.append(' ').append(recType);
         if (oldNo != null) sb.append(" 旧#").append(oldNo);
         if (newNo != null) sb.append(" 新#").append(newNo);
         if (!field.isEmpty()) sb.append(' ').append(field);
-        if (target.equals("旧→新")) {
-            // 反映処理の診断は固定文のみ。
-            sb.append(' ').append(message);
-        } else if (message.startsWith("旧媒体にのみ")) {
-            sb.append(" 旧のみ");
-        } else if (message.startsWith("新媒体にのみ")) {
-            sb.append(" 新のみ");
-        } else {
-            sb.append(" 照合・形式検査の検出事項");
-        }
+        sb.append(' ').append(message);
         return sb.toString();
     }
 }
