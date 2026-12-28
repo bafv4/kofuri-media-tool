@@ -112,8 +112,15 @@ public final class Operations {
             if (rr.skipped > 0) {
                 log.warn("未反映（新媒体のまま変更なし）: " + rr.skipped + " 件。該当明細は警告を確認し、別途対応してください。");
             }
+            int ob = rr.compare.onlyOldBlocks;
+            int nb = rr.compare.onlyNewBlocks;
+            if (ob + nb > 0) {
+                log.warn("片方の媒体にしかない委託者: 旧のみ " + ob + " 件（結果の反映先なし）／新のみ " + nb
+                        + " 件（未反映・新媒体のまま）。両方にある委託者だけを反映しました。");
+            }
             out.summary = "振替結果を反映しました（" + rr.reflected + " 件: " + sb + "）"
                     + (rr.skipped > 0 ? "　【未反映 " + rr.skipped + " 件あり】" : "")
+                    + (ob + nb > 0 ? "　【片方のみの委託者: 旧 " + ob + "・新 " + nb + "】" : "")
                     + (out.warnings > 0 ? "　※警告 " + out.warnings + " 件あり。内容を確認してください" : "");
             log.log(out.warnings > 0 ? Level.WARN : Level.INFO, "結果: " + out.summary);
         } else {

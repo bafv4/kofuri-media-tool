@@ -26,6 +26,10 @@ public final class CompareResult {
     public final java.util.Map<String, Integer> fieldDiffCounts = new java.util.LinkedHashMap<>();
     public final List<BlockPair> blockPairs = new ArrayList<>();
     boolean encodingDiffers;
+    /** 旧媒体にしかない委託者（ブロック）の数。 */
+    public int onlyOldBlocks;
+    /** 新媒体にしかない委託者（ブロック）の数。 */
+    public int onlyNewBlocks;
     public int matchedRecords;
     public int onlyOld;
     public int onlyNew;

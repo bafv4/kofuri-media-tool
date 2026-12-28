@@ -12,6 +12,11 @@ public final class CompareOptions {
     public final Set<FieldDef> compared = new LinkedHashSet<>();
     /** 新旧のデータレコードを対応付けるキー項目（データレコードの項目のみ）。 */
     public final Set<FieldDef> keys = new LinkedHashSet<>();
+    /**
+     * true: 片方の媒体にしかない委託者をエラーではなく警告として扱う（振替結果反映用。
+     * 両方にある委託者だけを処理対象にする）。同値確認では false（差異として扱う）。
+     */
+    public boolean unmatchedBlocksAsWarning;
 
     /**
      * 既定値: 自由使用欄（顧客番号）とダミー欄を比較対象外とし、
@@ -37,6 +42,7 @@ public final class CompareOptions {
         CompareOptions o = new CompareOptions();
         o.compared.addAll(compared);
         o.keys.addAll(keys);
+        o.unmatchedBlocksAsWarning = unmatchedBlocksAsWarning;
         return o;
     }
 
@@ -55,6 +61,7 @@ public final class CompareOptions {
     /** 反映時は GUI の選択にかかわらず口座・金額・引落日を照合する。 */
     public CompareOptions forReflection() {
         CompareOptions o = withoutResultFields();
+        o.unmatchedBlocksAsWarning = true;
         o.keys.addAll(defaults().keys);
         o.compared.addAll(o.keys);
         o.compared.addAll(java.util.List.of(Layout.H_ITAKUSHA_CODE, Layout.H_HIKIOTOSHI_BI,

@@ -76,6 +76,12 @@ public final class ResultReflector {
             return r;
         }
 
+        if (r.compare.blockPairs.isEmpty()) {
+            r.findings.add(Finding.general(Level.ERROR, BOTH, "",
+                    "新旧の媒体に共通する委託者がないため、反映できません。入力媒体の選択を確認してください。"));
+            return r;
+        }
+
         // pickBlock と同じ判定条件で複数の候補があると、出現順だけでは反映先を確定できない。
         List<FieldDef> headerFields = new ArrayList<>();
         List<FieldDef> dataFields = new ArrayList<>();

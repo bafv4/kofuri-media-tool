@@ -74,6 +74,35 @@ final class SafetyTest {
         unknown[240 + 111] = '7';
         check("規定外コード", !accepted(MediaFile.parse("old", unknown), input, opt));
         check("新媒体の結果上書き防止", !accepted(returned, returned, opt));
+        // 片方の媒体にしかない委託者: 反映では警告にとどめ、両方にある委託者だけ反映する
+        List<Consignor> two = SampleData.oldSet(true);
+        two.get(0).items.get(1).result = '1';
+        two.get(1).items.get(1).result = '9';
+        List<Consignor> twoNew = SampleData.newSet(two);
+        MediaFile retAB = mf("old", two, true, "", Encoding.JIS);
+        MediaFile retA = mf("old", two.subList(0, 1), true, "", Encoding.JIS);
+        MediaFile newAB = mf("new", twoNew, false, "", Encoding.JIS);
+        MediaFile newA = mf("new", twoNew.subList(0, 1), false, "", Encoding.JIS);
+        MediaFile newB = mf("new", twoNew.subList(1, 2), false, "", Encoding.JIS);
+        ResultReflector.Result part = ResultReflector.reflect(retAB, newA, opt, TrailerMode.RECALC, NOLOG);
+        check("旧のみの委託者は警告で続行", part.success() && part.compare.onlyOldBlocks == 1
+                && part.count(Log.Level.WARN) > 0 && part.reflected == 6);
+        part = ResultReflector.reflect(retA, newAB, opt, TrailerMode.RECALC, NOLOG);
+        check("新のみの委託者は警告で続行", part.success() && part.compare.onlyNewBlocks == 1 && part.reflected == 6);
+        if (part.success()) {
+            Block nbk = newAB.blocks.get(1);
+            boolean same = true;
+            for (int i = nbk.header.offset; i < nbk.trailer.offset + Layout.RECORD_LENGTH; i++) {
+                if (part.output[i] != newAB.raw[i]) same = false;
+            }
+            check("新のみの委託者は1バイトも変わらない", same);
+            check("両方にある委託者は反映される", MediaFile.parse("o", part.output).blocks.get(0).data.get(1)
+                    .get(Layout.D_RESULT).equals("1"));
+        }
+        check("共通の委託者がなければ中止", !ResultReflector.reflect(retA, newB, opt, TrailerMode.RECALC, NOLOG).success());
+        check("同値確認では片方のみの委託者は差異", !MediaComparator.compare(retAB, newA, opt.withoutResultFields())
+                .isEquivalent());
+
         // 検出事項が大量でも中止せず、全件数で判定し、どの項目が違うかが分かる
         List<Consignor> many = SampleData.oldSet(false);
         Consignor mc = many.get(0);

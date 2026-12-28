@@ -43,8 +43,10 @@ public final class MediaComparator {
                     "改行の有無が異なります（旧=" + (oldM.lineDelimited ? "あり" : "なし") + " 新="
                             + (newM.lineDelimited ? "あり" : "なし") + "）。"));
         }
+        // 振替結果反映では、片方にしかない委託者は警告にとどめ、両方にある委託者だけを対象にする
+        Level unmatched = opt.unmatchedBlocksAsWarning ? Level.WARN : Level.ERROR;
         if (oldM.blocks.size() != newM.blocks.size()) {
-            res.findings.add(Finding.general(Level.ERROR, BOTH, "", "委託者(ヘッダ～トレーラ)の数が異なります（旧="
+            res.findings.add(Finding.general(unmatched, BOTH, "", "委託者(ヘッダ～トレーラ)の数が異なります（旧="
                     + oldM.blocks.size() + " 新=" + newM.blocks.size() + "）。"));
         }
 
@@ -58,10 +60,13 @@ public final class MediaComparator {
         for (Block ob : oldM.blocks) {
             List<Block> cand = newByCode.get(ob.consignorCode());
             if (cand == null || cand.isEmpty()) {
-                res.findings.add(new Finding(Level.ERROR, BOTH, ob.consignorCode(), RecType.HEADER.label,
+                res.findings.add(new Finding(unmatched, BOTH, ob.consignorCode(), RecType.HEADER.label,
                         ob.header.no, null, null, null, null,
-                        "旧媒体にのみ存在する委託者です（データ " + ob.data.size() + " 件）。"));
+                        "旧媒体にのみ存在する委託者です（データ " + ob.data.size() + " 件）。"
+                                + (opt.unmatchedBlocksAsWarning ? "この委託者の振替結果は反映先がないため、出力に含まれません。"
+                                        : "")));
                 res.onlyOld += ob.data.size();
+                res.onlyOldBlocks++;
                 continue;
             }
             Block nb = pickBlock(ob, cand, opt);
@@ -74,10 +79,13 @@ public final class MediaComparator {
         }
         for (List<Block> rest : newByCode.values()) {
             for (Block nb : rest) {
-                res.findings.add(new Finding(Level.ERROR, BOTH, nb.consignorCode(), RecType.HEADER.label, null,
+                res.findings.add(new Finding(unmatched, BOTH, nb.consignorCode(), RecType.HEADER.label, null,
                         nb.header.no, null, null, null,
-                        "新媒体にのみ存在する委託者です（データ " + nb.data.size() + " 件）。"));
+                        "新媒体にのみ存在する委託者です（データ " + nb.data.size() + " 件）。"
+                                + (opt.unmatchedBlocksAsWarning ? "この委託者には振替結果を反映していません（新媒体のまま変更なし）。"
+                                        : "")));
                 res.onlyNew += nb.data.size();
+                res.onlyNewBlocks++;
             }
         }
         if (!blockOrderSame) {
