@@ -51,6 +51,7 @@ public final class MainFrame extends JFrame {
     private static final Color WARN_BG = new Color(0xFFF1CC);
     private static final Color NG_BG = new Color(0xFBD9DC);
 
+    private final JPanel form = new JPanel(new GridBagLayout());
     private final JTextField oldField = new JTextField();
     private final JTextField newField = new JTextField();
     private final JTextField outField = new JTextField();
@@ -72,7 +73,6 @@ public final class MainFrame extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         // ---- 入力部 ----
-        JPanel form = new JPanel(new GridBagLayout());
         form.setBorder(BorderFactory.createEmptyBorder(10, 10, 6, 10));
         addFileRow(form, 0, "旧媒体（旧システム出力／返却媒体）:", oldField, false);
         addFileRow(form, 1, "新媒体（新システム出力）:", newField, false);
@@ -190,11 +190,13 @@ public final class MainFrame extends JFrame {
 
             @Override
             public boolean canImport(TransferSupport s) {
+                if (!field.isEnabled()) return false;
                 return s.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || orig.canImport(s);
             }
 
             @Override
             public boolean importData(TransferSupport s) {
+                if (!field.isEnabled()) return false;
                 if (!s.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return orig.importData(s);
                 try {
                     List<?> files = (List<?>) s.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
@@ -242,13 +244,7 @@ public final class MainFrame extends JFrame {
                 if (s.isEmpty()) throw new IllegalStateException("出力先を指定してください。");
                 outP = Paths.get(s);
                 if (Files.exists(outP)) {
-                    if (Files.isSameFile(outP, oldP) || Files.isSameFile(outP, newP)) {
-                        throw new IllegalStateException("出力先に入力ファイルと同じファイルは指定できません。");
-                    }
-                    if (JOptionPane.showConfirmDialog(this, "出力先は既に存在します。上書きしますか？\n" + outP, "確認",
-                            JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
-                        return;
-                    }
+                    throw new IllegalStateException("出力先が既に存在します。別名を指定してください。");
                 }
             } else {
                 outP = null;
@@ -274,7 +270,7 @@ public final class MainFrame extends JFrame {
                 } catch (Exception ex) {
                     Throwable c = ex.getCause() != null ? ex.getCause() : ex;
                     String msg = c.getMessage() != null ? c.getMessage() : c.toString();
-                    logPanel.error("処理を中断しました: " + msg);
+                    logPanel.error("処理を中断しました (" + c.getClass().getSimpleName() + ")");
                     findingModel.set(new ArrayList<>());
                     setBanner("処理を中断しました: " + msg, NG_BG);
                     status.setText("エラー");
@@ -303,6 +299,11 @@ public final class MainFrame extends JFrame {
     }
 
     private void setBusy(boolean busy, String msg) {
+        setDefaultCloseOperation(busy ? DO_NOTHING_ON_CLOSE : EXIT_ON_CLOSE);
+        for (java.awt.Component c : form.getComponents()) c.setEnabled(!busy);
+        trailerMode.setEnabled(!busy);
+        tabs.setEnabledAt(2, !busy);
+        if (busy) tabs.setSelectedIndex(0);
         compareBtn.setEnabled(!busy);
         reflectBtn.setEnabled(!busy);
         setCursor(busy ? Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR) : Cursor.getDefaultCursor());

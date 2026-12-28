@@ -6,7 +6,8 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import kofuri.core.SafeOutput;
+import java.util.ArrayDeque;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -34,7 +35,6 @@ public final class LogPanel extends JPanel implements Log {
     private final JCheckBox autoScroll = new JCheckBox("自動スクロール", true);
     private final SimpleAttributeSet info = new SimpleAttributeSet();
     private final SimpleAttributeSet warn = new SimpleAttributeSet();
-    private final SimpleAttributeSet error = new SimpleAttributeSet();
 
     public LogPanel() {
         super(new BorderLayout(0, 4));
@@ -42,8 +42,6 @@ public final class LogPanel extends JPanel implements Log {
         pane.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
         StyleConstants.setForeground(info, new Color(0x202020));
         StyleConstants.setForeground(warn, new Color(0x9A5B00));
-        StyleConstants.setForeground(error, new Color(0xB00020));
-        StyleConstants.setBold(error, true);
 
         JButton clear = new JButton("クリア");
         clear.addActionListener(e -> pane.setText(""));
@@ -57,19 +55,36 @@ public final class LogPanel extends JPanel implements Log {
         add(new JScrollPane(pane), BorderLayout.CENTER);
     }
 
+    private final ArrayDeque<String> pending = new ArrayDeque<>();
+    private boolean scheduled;
+
     @Override
-    public void log(Level level, String message) {
-        String line = LocalDateTime.now().format(TS) + " [" + level.label + "] " + message + "\n";
-        SwingUtilities.invokeLater(() -> {
-            StyledDocument doc = pane.getStyledDocument();
-            try {
-                doc.insertString(doc.getLength(), line,
-                        level == Level.ERROR ? error : level == Level.WARN ? warn : info);
-            } catch (BadLocationException ex) {
-                throw new IllegalStateException(ex);
+    public synchronized void log(Level level, String message) {
+        pending.add(LocalDateTime.now().format(TS) + " [" + level.label + "] " + message + "\n");
+        if (!scheduled) {
+            scheduled = true;
+            SwingUtilities.invokeLater(this::flush);
+        }
+    }
+
+    private void flush() {
+        StringBuilder batch = new StringBuilder();
+        synchronized (this) {
+            while (!pending.isEmpty()) batch.append(pending.removeFirst());
+            scheduled = false;
+        }
+        StyledDocument doc = pane.getStyledDocument();
+        try {
+            doc.insertString(doc.getLength(), batch.toString(), info);
+            if (doc.getLength() > 500000) {
+                int cut = doc.getLength() - 400000;
+                doc.remove(0, cut + doc.getText(cut, 400000).indexOf('\n') + 1);
+                doc.insertString(0, "（古いログは省略されました）\n", warn);
             }
-            if (autoScroll.isSelected()) pane.setCaretPosition(doc.getLength());
-        });
+        } catch (BadLocationException ex) {
+            throw new IllegalStateException(ex);
+        }
+        if (autoScroll.isSelected()) pane.setCaretPosition(doc.getLength());
     }
 
     private void save() {
@@ -79,16 +94,29 @@ public final class LogPanel extends JPanel implements Log {
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".log"));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         java.io.File f = fc.getSelectedFile();
-        if (f.exists() && JOptionPane.showConfirmDialog(this, f.getName() + " は既に存在します。上書きしますか？", "確認",
-                JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+        if (f.exists()) {
+            JOptionPane.showMessageDialog(this, "既存ファイルには保存できません。別名を指定してください。");
             return;
         }
-        try {
-            Files.write(f.toPath(), pane.getText().getBytes(StandardCharsets.UTF_8));
-            log(Level.INFO, "ログを保存しました: " + f.getAbsolutePath());
-        } catch (IOException ex) {
-            JOptionPane.showMessageDialog(this, "ログを保存できませんでした: " + ex.getMessage(), "エラー",
-                    JOptionPane.ERROR_MESSAGE);
-        }
+        flush();
+        String snapshot = pane.getText();
+        new javax.swing.SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                SafeOutput.save(f.toPath(), snapshot.getBytes(StandardCharsets.UTF_8));
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    log(Level.INFO, "ログを保存しました。");
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(LogPanel.this, "ログを保存できませんでした。保存先を確認してください。",
+                            "エラー", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 }

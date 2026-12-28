@@ -21,7 +21,7 @@ public final class CompareResult {
         }
     }
 
-    public final List<Finding> findings = new ArrayList<>();
+    public final List<Finding> findings = new FindingList();
     public final List<BlockPair> blockPairs = new ArrayList<>();
     boolean encodingDiffers;
     public int matchedRecords;

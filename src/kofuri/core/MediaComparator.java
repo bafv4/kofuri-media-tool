@@ -1,6 +1,10 @@
 package kofuri.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -130,22 +134,26 @@ public final class MediaComparator {
 
             // 1) 比較対象項目がすべて一致するもの同士を優先して対応付け
             List<Rec> oRest = new ArrayList<>();
-            List<Rec> nRest = new ArrayList<>(nl);
-            for (Rec o : ol) {
-                String sig = signature(o, dataCompared);
-                Rec hit = null;
-                for (Rec n : nRest) {
-                    if (signature(n, dataCompared).equals(sig)) {
-                        hit = n;
-                        break;
+            List<Rec> nRest = new ArrayList<>();
+            if (ol.size() == 1 && nl.size() == 1) {
+                groupPairs.add(new Rec[] {ol.get(0), nl.get(0)});
+            } else {
+                Map<String, ArrayDeque<Rec>> index = new HashMap<>();
+                for (Rec n : nl) {
+                    index.computeIfAbsent(signature(n, dataCompared), k -> new ArrayDeque<>()).add(n);
+                }
+                Set<Rec> used = new HashSet<>();
+                for (Rec o : ol) {
+                    ArrayDeque<Rec> matches = index.get(signature(o, dataCompared));
+                    if (matches == null || matches.isEmpty()) {
+                        oRest.add(o);
+                    } else {
+                        Rec hit = matches.removeFirst();
+                        used.add(hit);
+                        groupPairs.add(new Rec[] {o, hit});
                     }
                 }
-                if (hit != null) {
-                    nRest.remove(hit);
-                    groupPairs.add(new Rec[] {o, hit});
-                } else {
-                    oRest.add(o);
-                }
+                for (Rec n : nl) if (!used.contains(n)) nRest.add(n);
             }
             // 2) 残りは出現順に対応付け
             int m = Math.min(oRest.size(), nRest.size());
@@ -221,7 +229,7 @@ public final class MediaComparator {
         return m;
     }
 
-    private static String signature(Rec r, List<FieldDef> fields) {
+    static String signature(Rec r, List<FieldDef> fields) {
         StringBuilder sb = new StringBuilder();
         for (FieldDef f : fields) sb.append(r.get(f)).append('\u0001');
         return sb.toString();

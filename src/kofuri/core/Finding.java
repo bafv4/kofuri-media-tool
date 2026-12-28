@@ -37,14 +37,21 @@ public final class Finding {
     public String toLogLine() {
         StringBuilder sb = new StringBuilder();
         sb.append('[').append(target).append(']');
-        if (!block.isEmpty()) sb.append(" 委託者=").append(block);
+        // 明細やパスを含む自由文、旧値・新値、委託者コードは画面の結果一覧だけで扱う。
         if (!recType.isEmpty()) sb.append(' ').append(recType);
         if (oldNo != null) sb.append(" 旧#").append(oldNo);
         if (newNo != null) sb.append(" 新#").append(newNo);
-        if (!field.isEmpty()) {
-            sb.append(' ').append(field).append(": 旧=[").append(oldValue).append("] 新=[").append(newValue).append(']');
+        if (!field.isEmpty()) sb.append(' ').append(field);
+        if (target.equals("旧→新")) {
+            // 反映処理の診断は固定文のみ。
+            sb.append(' ').append(message);
+        } else if (message.startsWith("旧媒体にのみ")) {
+            sb.append(" 旧のみ");
+        } else if (message.startsWith("新媒体にのみ")) {
+            sb.append(" 新のみ");
+        } else {
+            sb.append(" 照合・形式検査の検出事項");
         }
-        sb.append(' ').append(message);
         return sb.toString();
     }
 }

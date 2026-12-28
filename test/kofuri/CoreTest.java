@@ -95,6 +95,7 @@ public final class CoreTest {
 
             // --- 結果反映 ---
             o.get(0).items.get(1).result = '1';
+            o.get(0).items.get(4).result = '1';
             o.get(0).items.get(5).result = '1';
             if (multi) o.get(1).items.get(1).result = '9';
             for (String nl : new String[] {"\r\n", ""}) {
@@ -120,14 +121,14 @@ public final class CoreTest {
                             check(q + "自由使用欄は新のまま", d.get(Layout.D_KOKYAKU_NO).startsWith("N-"));
                         }
                     }
-                    check(q + "不能件数", ng == (multi ? 3 : 2));
+                    check(q + "不能件数", ng == (multi ? 4 : 3));
                     Rec t = null;
                     for (kofuri.core.Block b : out.blocks) {
                         if (b.consignorCode().equals("0000012345")) t = b.trailer;
                     }
-                    check(q + "トレーラ再集計", t.num(Layout.T_OK_COUNT) == 4 && t.num(Layout.T_NG_COUNT) == 2
-                            && t.num(Layout.T_NG_AMOUNT) == 13500 && t.num(Layout.T_OK_AMOUNT) == 18600);
-                    check(q + "重複キー要確認の警告", rr.count(Log.Level.WARN) > 0);
+                    check(q + "トレーラ再集計", t.num(Layout.T_OK_COUNT) == 3 && t.num(Layout.T_NG_COUNT) == 3
+                            && t.num(Layout.T_NG_AMOUNT) == 15000 && t.num(Layout.T_OK_AMOUNT) == 17100);
+                    check(q + "並び順変更の警告", rr.count(Log.Level.WARN) > 0);
                     // 反映後は旧返却媒体と（結果コード込みで）同値
                     check(q + "反映後は旧返却と同値", MediaComparator.compare(om, out, opt).isEquivalent());
                 }
@@ -140,7 +141,7 @@ public final class CoreTest {
                     rr.success() && MediaFile.parse("x", rr.output).blocks.get(0).trailer.num(Layout.T_NG_COUNT) == 0);
             rr = ResultReflector.reflect(mf("o", o, true, "\r\n", Encoding.JIS), nmf, opt, TrailerMode.COPY, NOLOG);
             check(p + "トレーラ転記",
-                    rr.success() && MediaFile.parse("x", rr.output).blocks.get(0).trailer.num(Layout.T_NG_COUNT) == 2);
+                    rr.success() && MediaFile.parse("x", rr.output).blocks.get(0).trailer.num(Layout.T_NG_COUNT) == 3);
 
             // 差異がある場合は反映中止
             rr = ResultReflector.reflect(mf("o", o, true, "\r\n", Encoding.JIS),
@@ -173,7 +174,9 @@ public final class CoreTest {
                 !MediaComparator.compare(MediaFile.parse("a", u1), MediaFile.parse("b", u2), opt).isEquivalent());
         CompareResult ur = MediaComparator.compare(MediaFile.parse("a", u1), MediaFile.parse("b", u1.clone()), opt);
         check("同じ不正バイトは同値(警告)", ur.isEquivalent() && ur.warnings() > 0);
-        ResultReflector.Result urr = ResultReflector.reflect(MediaFile.parse("a", u1), MediaFile.parse("b", u1.clone()),
+        byte[] returned = SampleData.build(SampleData.oldSet(true), true, "", Encoding.JIS);
+        returned[np] = (byte) 0x88;
+        ResultReflector.Result urr = ResultReflector.reflect(MediaFile.parse("a", returned), MediaFile.parse("b", u1.clone()),
                 opt, TrailerMode.NONE, NOLOG);
         check("不正バイトは出力にそのまま残る", urr.success() && urr.output[np] == (byte) 0x88);
         // 数字項目の空白は委託者・項目ごとに1件の警告にまとめる
@@ -197,6 +200,7 @@ public final class CoreTest {
         check("トレーラ合計件数不一致を検出",
                 !MediaComparator.compare(MediaFile.parse("a", tb), MediaFile.parse("b", ok), opt).isEquivalent());
 
+        SafetyTest.run();
         System.out.println("テスト結果: OK=" + pass + " NG=" + fail);
         System.exit(fail == 0 ? 0 : 1);
     }

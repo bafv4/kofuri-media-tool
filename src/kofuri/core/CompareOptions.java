@@ -52,6 +52,17 @@ public final class CompareOptions {
         return o;
     }
 
+    /** 反映時は GUI の選択にかかわらず口座・金額・引落日を照合する。 */
+    public CompareOptions forReflection() {
+        CompareOptions o = withoutResultFields();
+        o.keys.addAll(defaults().keys);
+        o.compared.addAll(o.keys);
+        o.compared.addAll(java.util.List.of(Layout.H_ITAKUSHA_CODE, Layout.H_HIKIOTOSHI_BI,
+                Layout.H_SHUBETSU, Layout.H_BANK_CODE, Layout.H_BRANCH_CODE, Layout.H_YOKIN_SHUMOKU,
+                Layout.H_KOUZA, Layout.T_TOTAL_COUNT, Layout.T_TOTAL_AMOUNT));
+        return o;
+    }
+
     public String describe() {
         StringBuilder ex = new StringBuilder();
         for (FieldDef f : Layout.ALL) {

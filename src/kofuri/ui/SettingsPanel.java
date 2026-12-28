@@ -40,7 +40,7 @@ public final class SettingsPanel extends JPanel {
 
         JLabel note = new JLabel("<html>「比較する」のチェックを外した項目は新旧で値が違っても差異としません（既定: 自由使用欄＝顧客番号、ダミー欄）。"
                 + "<br>「照合キー」は新旧のデータレコードを対応付ける項目です（並び順には依存しません）。"
-                + "<br>※「振替結果反映」では、振替結果コードとトレーラの振替済／不能欄は自動的に比較対象外になります。</html>");
+                + "<br>※「振替結果反映」では、口座・金額・委託者・引落日等は常に照合し、結果欄は除外します。</html>");
         JButton reset = new JButton("既定値に戻す");
         reset.addActionListener(e -> {
             opt = CompareOptions.defaults();

@@ -53,7 +53,7 @@ public final class Main {
                 TrailerMode mode = a.length == 5 ? TrailerMode.valueOf(a[4].toUpperCase()) : TrailerMode.RECALC;
                 Path out = Paths.get(a[3]);
                 if (java.nio.file.Files.exists(out)) {
-                    System.err.println("出力先が既に存在します: " + out);
+                    System.err.println("出力先が既に存在します。別名を指定してください。");
                     return 2;
                 }
                 o = Operations.reflect(Paths.get(a[1]), Paths.get(a[2]), out, opt, mode, log);
@@ -62,8 +62,11 @@ public final class Main {
                 return 2;
             }
             return o.ok ? 0 : 1;
+        } catch (Operations.LimitException e) {
+            System.err.println(e.getMessage());
+            return 2;
         } catch (Exception e) {
-            System.err.println("エラー: " + e.getMessage());
+            System.err.println("実行エラー (" + e.getClass().getSimpleName() + ")。入力形式、サイズ、保存先を確認してください。");
             return 2;
         }
     }

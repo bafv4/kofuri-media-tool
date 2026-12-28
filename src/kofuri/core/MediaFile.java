@@ -170,7 +170,7 @@ public final class MediaFile {
      * @param target 表示用の対象名（"旧" / "新"）
      */
     public List<Finding> validate(String target) {
-        List<Finding> out = new ArrayList<>();
+        List<Finding> out = new FindingList();
         boolean isOld = target.startsWith("旧");
         if (!hasEndRecord) {
             out.add(Finding.general(Log.Level.WARN, target, "", "エンドレコード(データ区分=9)がありません。"));

@@ -26,12 +26,33 @@ public final class Operations {
         public String summary;
     }
 
+    /** 利用者にそのまま表示できる、入力値を含まない上限エラー。 */
+    public static final class LimitException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        LimitException(String message) {
+            super(message);
+        }
+    }
+
     private Operations() {
+    }
+
+    // 新旧バイト列、復号文字列、索引、出力領域に対する保守的な目安。
+    private static void checkInputs(Path oldP, Path newP) throws IOException {
+        if (!Files.isRegularFile(oldP) || !Files.isRegularFile(newP) || Files.isSameFile(oldP, newP)) {
+            throw new IOException("異なる2つの通常ファイルを指定してください。");
+        }
+        long budget = Math.min(Runtime.getRuntime().maxMemory() / 10, Integer.MAX_VALUE - 8L);
+        if (Files.size(oldP) > budget - Files.size(newP)) {
+            throw new LimitException("媒体サイズが処理上限を超えています。Java の最大ヒープ（-Xmx）を確認してください。");
+        }
     }
 
     public static Outcome compare(Path oldP, Path newP, CompareOptions opt, Log log)
             throws IOException, MediaFormatException {
         log.info("===== 同値確認 開始 =====");
+        checkInputs(oldP, newP);
         MediaFile o = load("旧媒体", oldP, log);
         MediaFile n = load("新媒体", newP, log);
         log.info(opt.describe());
@@ -59,9 +80,10 @@ public final class Operations {
         if (aout.equals(ao) || aout.equals(an)) {
             throw new IOException("出力先に入力ファイルと同じパスは指定できません（入力媒体は上書きしません）。");
         }
+        checkInputs(oldP, newP);
         MediaFile o = load("旧媒体(返却)", oldP, log);
         MediaFile n = load("新媒体", newP, log);
-        log.info(opt.withoutResultFields().describe());
+        log.info(opt.forReflection().describe());
         log.info("トレーラの振替済／不能欄: " + mode.label);
         ResultReflector.Result rr = ResultReflector.reflect(o, n, opt, mode, log);
 
@@ -72,14 +94,14 @@ public final class Operations {
         out.findings = rr.findings;
         finish(out, log);
         if (rr.success()) {
-            Files.write(outP, rr.output);
+            SafeOutput.save(outP, rr.output);
             out.output = outP;
             out.ok = true;
-            log.info("出力: " + aout + " (" + rr.output.length + " バイト, SHA-256=" + sha256(rr.output) + ")");
+            log.info("出力 (" + rr.output.length + " バイト, SHA-256=" + sha256(rr.output) + ")");
             StringBuilder sb = new StringBuilder();
             for (Map.Entry<Character, long[]> e : rr.stats.entrySet()) {
                 String line = "結果コード " + e.getKey() + " (" + Layout.resultCodeName(e.getKey()) + "): "
-                        + e.getValue()[0] + " 件 " + e.getValue()[1] + " 円";
+                        + e.getValue()[0] + " 件";
                 log.info("  " + line);
                 if (sb.length() > 0) sb.append("、");
                 sb.append(Layout.resultCodeName(e.getKey())).append(' ').append(e.getValue()[0]).append("件");
@@ -96,8 +118,10 @@ public final class Operations {
     }
 
     private static void finish(Outcome out, Log log) {
+        int logged = 0;
         for (Finding f : out.findings) {
-            log.log(f.level, f.toLogLine());
+            if (++logged <= 500) log.log(f.level, f.toLogLine());
+            else if (logged == 501) log.warn("検出事項のログは先頭500件までです。");
             if (f.level == Level.ERROR) out.errors++;
             if (f.level == Level.WARN) out.warnings++;
         }
@@ -105,14 +129,10 @@ public final class Operations {
 
     private static MediaFile load(String label, Path p, Log log) throws IOException, MediaFormatException {
         byte[] raw = Files.readAllBytes(p);
-        log.info(label + ": " + p.toAbsolutePath().normalize() + " (" + raw.length + " バイト, SHA-256="
+        log.info(label + " (" + raw.length + " バイト, SHA-256="
                 + sha256(raw) + ")");
         MediaFile m = MediaFile.parse(p.getFileName().toString(), raw);
-        log.info("  " + m.describe());
-        for (Block b : m.blocks) {
-            log.info("  委託者 " + b.label() + " 引落日=" + b.header.get(Layout.H_HIKIOTOSHI_BI) + " データ "
-                    + b.data.size() + " 件 合計金額=" + b.trailer.get(Layout.T_TOTAL_AMOUNT));
-        }
+        log.info("  " + m.encoding.label + " / ブロック数 " + m.blocks.size() + " / レコード数 " + m.records.size());
         return m;
     }
 
