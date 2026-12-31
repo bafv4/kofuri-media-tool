@@ -213,9 +213,11 @@ public final class MediaFile {
         }
         for (Block b : blocks) {
             String shubetsu = b.header.get(Layout.H_SHUBETSU);
+            // 種別コードは 91(口座振替) が標準だが、ゆうちょ銀行では 30 など別の値の媒体もある。
+            // 91 以外でも処理は続け、参考情報として知らせる（新旧で値が違えばヘッダの差異として検出される）。
             if (!"91".equals(shubetsu)) {
-                out.add(Finding.general(Log.Level.WARN, target, b.consignorCode(),
-                        "種別コードが 91(口座振替) ではありません: [" + shubetsu + "]"));
+                out.add(Finding.general(Log.Level.INFO, target, b.consignorCode(),
+                        "種別コードが 91 以外です: [" + shubetsu + "]"));
             }
             long sum = 0;
             boolean bad = false;

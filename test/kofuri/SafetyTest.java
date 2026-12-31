@@ -74,6 +74,14 @@ final class SafetyTest {
         unknown[240 + 111] = '7';
         check("規定外コード", !accepted(MediaFile.parse("old", unknown), input, opt));
         check("新媒体の結果上書き防止", !accepted(returned, returned, opt));
+        // 種別コードが 91 以外（ゆうちょ銀行の 30 など）でも、新旧で一致していれば反映できる
+        byte[] old30 = returned.raw.clone();
+        byte[] new30 = input.raw.clone();
+        old30[1] = '3'; old30[2] = '0';
+        new30[1] = '3'; new30[2] = '0';
+        check("種別コード30でも反映できる", accepted(MediaFile.parse("old", old30), MediaFile.parse("new", new30), opt));
+        check("種別コードが新旧で違えば中止", !accepted(MediaFile.parse("old", old30), input, opt));
+
         // 片方の媒体にしかない委託者: 反映では警告にとどめ、両方にある委託者だけ反映する
         List<Consignor> two = SampleData.oldSet(true);
         two.get(0).items.get(1).result = '1';

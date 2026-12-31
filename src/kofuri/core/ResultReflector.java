@@ -100,9 +100,6 @@ public final class ResultReflector {
                 r.findings.add(Finding.general(Level.ERROR, BOTH, b.consignorCode(),
                         "ヘッダと合計が同一のブロックが複数あり、反映先を確定できません。"));
             }
-            if (!"91".equals(b.header.get(Layout.H_SHUBETSU))) {
-                r.findings.add(Finding.general(Level.ERROR, BOTH, b.consignorCode(), "口座振替媒体ではありません。"));
-            }
             // 比較対象項目がすべて同じで区別できない明細（同一口座・同一金額の複数契約など）の中で
             // 振替結果が分かれている場合、どちらに付けるべきか判断できない。
             // その明細は新媒体のまま一切変更せず、警告として知らせて残りの反映を続ける。
