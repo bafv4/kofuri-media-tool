@@ -86,7 +86,10 @@ public final class ResultReflector {
         List<FieldDef> headerFields = new ArrayList<>();
         List<FieldDef> dataFields = new ArrayList<>();
         for (FieldDef f : opt.compared) {
-            if (f.rec == FieldDef.RecType.HEADER && f != Layout.H_CODE_KUBUN) headerFields.add(f);
+            // 口座番号(委託者)はゆうちょ銀行では照合に使わないため、ここでも区別の根拠にしない（厳しい側に倒す）
+            if (f.rec == FieldDef.RecType.HEADER && f != Layout.H_CODE_KUBUN && f != Layout.H_KOUZA) {
+                headerFields.add(f);
+            }
             if (f.rec == FieldDef.RecType.DATA) dataFields.add(f);
         }
         Set<String> blocks = new HashSet<>();

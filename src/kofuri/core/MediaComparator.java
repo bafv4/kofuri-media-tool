@@ -98,14 +98,23 @@ public final class MediaComparator {
      * 同じ委託者コードのブロックが複数ある場合、ヘッダの比較対象項目と合計件数・合計金額が
      * 一致するものを優先して選ぶ。なければ出現順。
      */
+    /** ゆうちょ銀行の金融機関コード。 */
+    static final String YUCHO_BANK_CODE = "9900";
+
+    /** 新旧ともヘッダの取引銀行番号がゆうちょ銀行か。 */
+    private static boolean isYucho(Block ob, Block nb) {
+        return YUCHO_BANK_CODE.equals(ob.header.get(Layout.H_BANK_CODE))
+                && YUCHO_BANK_CODE.equals(nb.header.get(Layout.H_BANK_CODE));
+    }
+
     private static Block pickBlock(Block ob, List<Block> cand, CompareOptions opt) {
         if (cand.size() > 1) {
             for (Block nb : cand) {
                 boolean same = ob.trailer.get(Layout.T_TOTAL_COUNT).equals(nb.trailer.get(Layout.T_TOTAL_COUNT))
                         && ob.trailer.get(Layout.T_TOTAL_AMOUNT).equals(nb.trailer.get(Layout.T_TOTAL_AMOUNT));
                 for (FieldDef f : Layout.fieldsOf(RecType.HEADER)) {
-                    if (f != Layout.H_CODE_KUBUN && opt.compared.contains(f)
-                            && !ob.header.get(f).equals(nb.header.get(f))) {
+                    if (f != Layout.H_CODE_KUBUN && !(f == Layout.H_KOUZA && isYucho(ob, nb))
+                            && opt.compared.contains(f) && !ob.header.get(f).equals(nb.header.get(f))) {
                         same = false;
                     }
                 }
@@ -123,8 +132,21 @@ public final class MediaComparator {
         // 文字コードが異なる場合、コード区分の相違は当然なので項目差異としては扱わない（別途警告済み）
         boolean encDiffer = ob.header.get(Layout.H_CODE_KUBUN).equals(nb.header.get(Layout.H_CODE_KUBUN)) ? false
                 : res.encodingDiffers;
-        compareFields(ob.header, nb.header, opt, code, res,
-                encDiffer ? java.util.Collections.singleton(Layout.H_CODE_KUBUN) : null);
+        java.util.Set<FieldDef> headerSkip = new java.util.HashSet<>();
+        if (encDiffer) headerSkip.add(Layout.H_CODE_KUBUN);
+        // ゆうちょ銀行（取引銀行番号 9900）はヘッダの口座番号(委託者)に決まりがないため、
+        // 新旧で違っても差異とはせず、情報として知らせる。
+        if (isYucho(ob, nb)) {
+            headerSkip.add(Layout.H_KOUZA);
+            String ov = ob.header.get(Layout.H_KOUZA);
+            String nv = nb.header.get(Layout.H_KOUZA);
+            if (opt.compared.contains(Layout.H_KOUZA) && !ov.equals(nv)) {
+                res.findings.add(new Finding(Level.INFO, BOTH, code, RecType.HEADER.label, ob.header.no,
+                        nb.header.no, Layout.H_KOUZA.name, ov, nv,
+                        "値が異なりますが、ゆうちょ銀行（取引銀行番号 " + YUCHO_BANK_CODE + "）のため差異としません。"));
+            }
+        }
+        compareFields(ob.header, nb.header, opt, code, res, headerSkip);
 
         List<FieldDef> dataCompared = new ArrayList<>();
         for (FieldDef f : Layout.fieldsOf(RecType.DATA)) {

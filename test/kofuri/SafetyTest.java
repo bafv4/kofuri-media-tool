@@ -82,6 +82,33 @@ final class SafetyTest {
         check("種別コード30でも反映できる", accepted(MediaFile.parse("old", old30), MediaFile.parse("new", new30), opt));
         check("種別コードが新旧で違えば中止", !accepted(MediaFile.parse("old", old30), input, opt));
 
+        // ゆうちょ銀行（取引銀行番号 9900）: ヘッダの口座番号(委託者)が違っても差異にせず情報にする
+        int hb = Layout.H_BANK_CODE.offset;
+        int hk = Layout.H_KOUZA.offset;
+        byte[] yOld = returned.raw.clone();
+        byte[] yNew = input.raw.clone();
+        byte[] otherNew = input.raw.clone();
+        for (int i = 0; i < 4; i++) {
+            yOld[hb + i] = (byte) "9900".charAt(i);
+            yNew[hb + i] = (byte) "9900".charAt(i);
+        }
+        for (int i = 0; i < 7; i++) {
+            yNew[hk + i] = '0';
+            otherNew[hk + i] = '0';
+        }
+        CompareResult yc = MediaComparator.compare(MediaFile.parse("old", yOld), MediaFile.parse("new", yNew),
+                opt.withoutResultFields());
+        boolean yInfo = false;
+        for (Finding f : yc.findings) {
+            if (f.level == Log.Level.INFO && f.field.equals(Layout.H_KOUZA.name)) yInfo = true;
+        }
+        check("ゆうちょ: ヘッダ口座番号の相違は情報", yc.isEquivalent() && yInfo);
+        check("ゆうちょ: ヘッダ口座番号が違っても反映できる",
+                accepted(MediaFile.parse("old", yOld), MediaFile.parse("new", yNew), opt));
+        check("ゆうちょ以外: ヘッダ口座番号の相違は差異", !MediaComparator.compare(returned,
+                MediaFile.parse("new", otherNew), opt.withoutResultFields()).isEquivalent());
+        check("ゆうちょ以外: ヘッダ口座番号が違えば反映中止", !accepted(returned, MediaFile.parse("new", otherNew), opt));
+
         // 片方の媒体にしかない委託者: 反映では警告にとどめ、両方にある委託者だけ反映する
         List<Consignor> two = SampleData.oldSet(true);
         two.get(0).items.get(1).result = '1';
